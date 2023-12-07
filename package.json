@@ -28,37 +28,37 @@
     "commands": [
 			{
         "category": "BlendPyBridge",
-        "title": "Start Blender with socket server",
+        "title": "%command.start.title%",
 				"command": "blendpybridge.start"
 			},
       {
         "category": "BlendPyBridge",
-        "title": "Select Blender Executable",
-				"command": "blendpybridge.selectBlenderExecutable"
+        "title": "%command.pathExecSel.title%",
+				"command": "blendpybridge.pathExecSel"
 			},
       {
 				"category": "BlendPyBridge",
-        "title": "Clean Path Blender",
-        "command": "blendpybridge.cleanPathBlender"
+        "title": "%command.pathExecClean.title%",
+        "command": "blendpybridge.pathExecClean"
 			},
       {
 				"category": "BlendPyBridge",
-        "title": "Print Path Blender & Python EXE",
-        "command": "blendpybridge.showPaths"
+        "title": "%command.pathExecShow.title%",
+        "command": "blendpybridge.pathExecShow"
 			},
       {
 				"category": "BlendPyBridge",
-        "title": "Show Active File Path",
+        "title": "%command.showActivePyFilePath.title%",
         "command": "blendpybridge.showActivePyFilePath"
 			},
       {
 				"category": "BlendPyBridge",
-        "title": "Send Command To Blender",
+        "title": "%command.sendCommandToBlender.title%",
         "command": "blendpybridge.sendCommandToBlender"
 			},
 			{
         "category": "BlendPyBridge",
-        "title": "Only Send",
+        "title": "%command.onlylisten.title%",
 				"command": "blendpybridge.onlylisten"
 			}
     ]
