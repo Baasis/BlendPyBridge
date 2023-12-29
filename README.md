@@ -1,71 +1,99 @@
-# blendpybridge README
+# Blender Python Bridge for "VS Code"
 
-This is the README for your extension "blendpybridge". After writing up a brief description, we recommend including the following sections.
+## Описание
 
-## Features
+Это расширение создаёт программный мост между Blender и VS Code, позволяя Blender работать в режиме прослушивания и обрабатывать как отдельные команды, так и целые скрипты, пакеты или многофайловые аддоны от клиента, где клиентом выступает VS Code. Обмен данными осуществляется через сетевой сокет, обеспечивая эффективное взаимодействие между Blender (как сервером) и VS Code.
 
-Describe specific features of your extension including screenshots of your extension in action. Image paths are relative to this README file.
+## Особенности
 
-For example if there is an image subfolder under your extension project workspace:
+- **Прямая передача кода**: Отправляйте разрабатываемые скрипты/аддоны напрямую в Blender без необходимости их установки или манипуляции с файлами или архивами.
+- **Поддержка полного проекта**: Работа со скриптами, пакетами и многофайловыми аддонами.
+- **Интеграция с VS Code**: Удобное использование через команды в меню VS Codeгорячие или горячими клавишами.
 
-\!\[feature X\]\(images/feature-x.png\)
+## Установка и настройка расширения в VS Code
 
-> Tip: Many popular extensions utilize animations. This is an excellent way to show off your extension! We recommend short, focused animations that are easy to follow.
+- Установите расширение через встроенный MarketPlace.
+- Нажмите **Ctrl+Shift+P**, найтите и запустите команду **"Select Blender Executable"**
+- Укажите путь к исполняемому файлу Blender.
+- (Опционально) Настройте кодировку терминала для корректного отображения кириллицы (инструкции включены).
+- Откройте свой код в Workspace
+- Запустите код (смотри ниже как)
 
-## Requirements
+## Как это устроено в общем
 
-If you have any requirements or dependencies, add a section describing those and how to install and configure them.
+Пользователь создаёет скрипт/пакет/аддон в VS Code, далее запускает код и видит результат в Blender.
 
-## Extension Settings
+- **Shift+F7** - Запуск Blender с сетевым скетом для прослушивания команд;
+- **Shift+F8** - Запуск пакета целиком из главного воркспейса вне зависимости от того какой открыт скрипт или папка, запускается **\_\_init__.py**, эмулируя работу Blender при установке аддона;
+- **Shift+F9** - Запуск конкретного, открытого в данный момент скрипта.
 
-Include if your extension adds any VS Code settings through the `contributes.configuration` extension point.
+Код передаётся в Blender, и запускается так как если бы вы его запаковали в zip архив и установили через Blender интерфейс. Разница лишь в том, что это всё происходит на лету без фактической установки и работы с файлами на диске. Blender получает код и выполняет регистрацию классов из фактического расположения проекта на жестком диске в вашей папке проекта.
 
-For example:
+При перезапуске кода, все классы и модули сначала разрегистрируются и удаляются из памяти чтобы очистить прошлый результат работы, после старта нового кода не будет пересечений с прошлым результатом работы.
 
-This extension contributes the following settings:
+После выключения Blender ваш скрипт/пакет/аддон полностью вычищается из памяти так как он не был установлен, а использовался на лету.
 
-* `myExtension.enable`: Enable/disable this extension.
-* `myExtension.thing`: Set to `blah` to do something.
+Пространство имен поддерживается аналогично структуре Blender, что позволяет упаковать ваше творение в zip и установить на постоянной основе или передать кому либо не боясь проблем с абсолютными и относительными путями в импортах, (поймут те кто сталкивался с работой через IDE).
 
-## Known Issues
+## Доступные команды
 
-Calling out known issues can help limit users opening duplicate issues against your extension.
+- pathExecSel: Выбрать исполняемый файл Blender  
+- pathExecClean: Очистить путь к Blender  
+- pathExecShow: Показать пути к Blender и Python  
+- showPathsProject: Показать пути проекта  
+- startBlender: Запустить Blender с сокет сервером **Shift+F7**  
+- runEntirePackage: Запустить весь пакет в Blender **Shift+F8**  
+- runCurrScript: Запустить текущий скрипт в Blender **Shift+F9**  
 
-## Release Notes
+## Зависимости
 
-Users appreciate release notes as you update your extension.
+Прямых зависимостей у расширения нет. Расширение требует указать путь до исполняемого файла Blender, после чего определяется путь до python интерпретатора встроенного в Blender.
 
-### 1.0.0
+Будьте уверены в том, что код будет точно работать, так как использует встроенный в Blender интерпретатор, при указании пути к исполняемому файлу Blender.
 
-Initial release of ...
+Установка Python в VS Code является опциональной и не влияет на работу расширения, а лишь на ваше удобство, подсветку синтаксиса и разработку своих личных проектов не связанных с Blender.
 
-### 1.0.1
+## Настройка кодировок в терминале (Опционально)
 
-Fixed issue #.
+- (для вендузятников) В Windows, системный терминал использует кодировку 866, что не позволяет отображать кирилицу в терминале, при получении сообщений от Blender в терминал (не от python интерпретатора в терминал. а именно ошибки самой программы). Кирилица на уровне VS Code и в скриптах поддерживается без проблем так как происходит декодирование вывода в UTF-8 расширением.
 
-### 1.1.0
+  - **CMD**  
+Чтобы переключить системный "CMD" терминал на UTF-8 на постоянной основе, нужно в реестре перейти в
+"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Command Processor"
+Создать там "Строковый параметр" с именем **Autorun** в значении которого ввести
+**@chcp 65001>nul**
 
-Added features X, Y, and Z.
+  - **PowerShell**  
+Создайте папку с файлом, если её еще нет по пути
+**C:\Users\a_zhitkov\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1**
+Внутри файла одна строка с конфигом на переключение терминала
+**[System.Console]::OutputEncoding = [System.Text.Encoding]::UTF8**
+
+    Это позволит автоматически выполнять команду смены кодировки перед запуском терминала на уровне системы. Оставляю эту задачу на плечах пользователя так как не хочу вносить системные изменения за пользователя.
+
+- (для GNU/Linux) кодировка в большей части репозиториев должна быть изначально правильной.
+
+## Для разработчиков
+
+### Подготовка среды разработки
+
+- Установите Node.js в систему
+- Запустите в проекте **npm install**, чтобы установились все зависимости в папку node_modules, если её нет она появится
+- Проверьте работает ли команда **npm run watch**
+- Если всё работает, то проверьте расширение в режиме отладки, нажмите **F5**
+
+Должно запуститься новое окно VS Code с запущенным кодом расширения, где можно протестировать логику проекта включая команды.
+
+### Билд *.vsix расширения для установки в VS Code
+
+- В терминале проекта VS Code, выполните установку утилиты паковки **vsce**  
+**npm install -g @vscode/vsce**  
+
+- Запакуйте проект в расширение формата *.vsix  
+**vsce package**
+
+Получится файл вида **blendpybridge-24.1.15-beta.vsix** готовый к установке в VS Code или пубикации в маркетплейсе.
 
 ---
 
-## Following extension guidelines
-
-Ensure that you've read through the extensions guidelines and follow the best practices for creating your extension.
-
-* [Extension Guidelines](https://code.visualstudio.com/api/references/extension-guidelines)
-
-## Working with Markdown
-
-You can author your README using Visual Studio Code. Here are some useful editor keyboard shortcuts:
-
-* Split the editor (`Cmd+\` on macOS or `Ctrl+\` on Windows and Linux).
-* Toggle preview (`Shift+Cmd+V` on macOS or `Shift+Ctrl+V` on Windows and Linux).
-* Press `Ctrl+Space` (Windows, Linux, macOS) to see a list of Markdown snippets.
-
-## For more information
-
-* [Visual Studio Code's Markdown Support](http://code.visualstudio.com/docs/languages/markdown)
-* [Markdown Syntax Reference](https://help.github.com/articles/markdown-basics/)
-
-**Enjoy!**
+<!-- ??? \_\_main__ -->
