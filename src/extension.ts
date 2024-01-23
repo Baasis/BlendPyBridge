@@ -9,10 +9,26 @@ import * as childProcess from 'child_process';
 
 // Функция для получения путей pathCurrPyFile, pathWorkspace, pathInitFile у проекта
 async function getPathsProject() {
-    // Получаем активный текстовый редактор
+    // Получаем объект активного текстового редактора, открытый в данный момент
     const activeEditor = vscode.window.activeTextEditor;
-    let pathCurrPyFile = activeEditor && activeEditor.document.languageId === 'python' ? activeEditor.document.uri.fsPath : undefined;
-    let pathWorkspace = vscode.workspace.workspaceFolders ? vscode.workspace.workspaceFolders[0].uri.fsPath : undefined;
+
+    // Путь активного воркспейса, текуего открытого файла
+    let pathWorkspace;
+    if (activeEditor) {
+        const workspaceFolder = vscode.workspace.getWorkspaceFolder(activeEditor.document.uri);
+        pathWorkspace = workspaceFolder ? workspaceFolder.uri.fsPath : undefined;
+    }
+
+    // Если есть активный текстовый редактор и он определяется как python файл, тогда выводим его путь
+    // let pathCurrPyFile = activeEditor && activeEditor.document.languageId === 'python' ? activeEditor.document.uri.fsPath : undefined;
+    let pathCurrPyFile;
+    if (activeEditor && activeEditor.document.languageId === 'python') {
+        // Если активный редактор открыт и в нем Python-файл
+        pathCurrPyFile = activeEditor.document.uri.fsPath;
+    } else {
+        // Если активный редактор не открыт или в нем не Python-файл
+        pathCurrPyFile = undefined;
+    }
 
     let pathInitFile;
     if (pathWorkspace) {
@@ -20,16 +36,16 @@ async function getPathsProject() {
         const initFilePath = path.join(pathWorkspace, '__init__.py');
         const initFileUri = vscode.Uri.file(initFilePath);
 
+        // Проверка существования файла
         try {
             await vscode.workspace.fs.stat(initFileUri);
-            // Файл существует
             pathInitFile = initFileUri.fsPath;
         } catch (error) {
             pathInitFile = undefined;
         }
     }
 
-    return { pathCurrPyFile, pathInitFile, pathWorkspace };
+    return { pathWorkspace, pathCurrPyFile, pathInitFile };
 }
 
 
@@ -71,21 +87,21 @@ export function activate(context: vscode.ExtensionContext) {
 
         // Проверка запущен ли в данный момент терминал чтобы заблокировать старт дубля
         if (terminal) {
-            vscode.window.showWarningMessage('Экземпляр уже работает', 'OK');
+            vscode.window.showWarningMessage('Экземпляр уже работает');
             return;
         }
         
         // Использование сохраненного пути к Blender
         const pathExecBlender = context.globalState.get<string>('pathExecBlender');
         if (!pathExecBlender) {
-            vscode.window.showErrorMessage('Необходимо указать путь к Blender', 'OK');
+            vscode.window.showErrorMessage('Необходимо указать путь к Blender');
             return;
         }
 
         // Использование сохраненного пути к Python интерпретатору Blender
         const pathExecPython = context.globalState.get<string>('pathExecPython');
         if (!pathExecPython) {
-            vscode.window.showErrorMessage('Необходимо указать путь к интерпретатору Python в Blender', 'OK');
+            vscode.window.showErrorMessage('Необходимо указать путь к интерпретатору Python в Blender');
             return;
         }
 
@@ -142,21 +158,19 @@ export function activate(context: vscode.ExtensionContext) {
 
 
     // Отправляем в Blender команду запуска проекта
-    // let disposableRunCurrScript = vscode.commands.registerCommand('blendpybridge.runCurrScript', async () => {
     async function sendCommandToBlender(pathPyFile: string, pathWorkspace: string) {
-        // const { pathCurrPyFile, pathWorkspace, pathInitFile } = await getPathsProject();
+        // Путь к скрипту откправки кода по сокету, относительно папки расширения
         const scriptPath = path.join(context.extensionPath, 'scripts', 'socketSendCommand.py');
 
         // Использование сохраненного пути к Python интерпретатору Blender
         const pathExecPython = context.globalState.get<string>('pathExecPython');
         if (!pathExecPython) {
-            vscode.window.showErrorMessage('Необходимо указать путь к интерпретатору Python в Blender', 'OK');
+            vscode.window.showErrorMessage('Необходимо указать путь к интерпретатору Python в Blender');
             return;
         }
 
-        // const command = `${pathExecPython} "${scriptPath}" "${pathCurrPyFile}" "${pathWorkspace}" "${pathInitFile}"`;
+        // Формирование строки для дальнейшего запуска в exec. Тут python + пути в качестве аргументов
         const command = `${pathExecPython} "${scriptPath}" "${pathPyFile}" "${pathWorkspace}"`;
-        // const command = `${pathExecPython} "${scriptPath}" "${pathInitFile}" "${pathWorkspace}"`;
 
         // Если вывод слишком большой, стоит использовать childProcess.spawn или настроить параметр maxBuffer
         childProcess.exec(command, (err, stdout, stderr) => {
@@ -172,66 +186,104 @@ export function activate(context: vscode.ExtensionContext) {
 
                 // Проверка на конкретное сообщение об ошибке
                 if (err.message && err.message.includes('ConnectionRefusedError')) {
-                    vscode.window.showErrorMessage('Ошибка подключения: конечный компьютер отверг запрос на подключение', 'OK');
+                    vscode.window.showErrorMessage('Ошибка подключения: конечный компьютер отверг запрос на подключение');
                 } else {
                     // Вывод общего сообщения об ошибке
-                    vscode.window.showErrorMessage('Произошла ошибка, но я пока не знаю какая. Пожалуйста пришлите мне её в Issuie.', 'OK');
+                    vscode.window.showErrorMessage('Произошла ошибка, но я пока не знаю какая. Пожалуйста пришлите мне её в Issuie.');
                 }
                 return;
             }
             if (stdout) {
-                // vscode.window.showErrorMessage(`stdout`, 'OK');
                 console.error('------------>>>> stdout <<<<------------');
                 console.error(stdout);
                 return;
             }
             if (stderr) {
-                vscode.window.showErrorMessage(`Ошибка stderr`, 'OK');
+                vscode.window.showErrorMessage(`Ошибка stderr`);
                 console.error('------------>>>> stderr <<<<------------');
                 console.error(stderr);
                 return;
             }
-            vscode.window.showInformationMessage(`Команда отправлена`, 'OK');
+            vscode.window.showInformationMessage(`Команда отправлена`);
         });
     }
-
-    // context.subscriptions.push(disposableRunCurrScript);
 
 
     // Обработчик команды для запуска текущего скрипта
     let disposableRunCurrScript = vscode.commands.registerCommand('blendpybridge.runCurrScript', async () => {
-        const { pathCurrPyFile, pathWorkspace } = await getPathsProject();
-    
+        // Проверяем, запущен ли в данный момент терминал с Blender
+        if (!terminal) {
+            vscode.window.showErrorMessage('Blender не запущен, некуда отправлять.');
+            return;
+        }
+
+        const { pathWorkspace, pathCurrPyFile } = await getPathsProject();
+        // console.log(pathCurrPyFile);
+
         if (typeof pathCurrPyFile === 'string' && typeof pathWorkspace === 'string') {
             sendCommandToBlender(pathCurrPyFile, pathWorkspace);
         } else {
             // Обработка случая, когда один из путей не определен
-            vscode.window.showErrorMessage('Не удалось получить путь к файлу скрипта или рабочей области.');
+            // vscode.window.showErrorMessage('Не удалось получить путь к файлу скрипта или рабочей области. Возможно выбран не *.py файл', 'OK');
+            vscode.window.showErrorMessage('Выбран не *.py файл');
         }
     });
 
     // Обработчик команды для запуска всего пакета
     let disposableRunEntirePackage = vscode.commands.registerCommand('blendpybridge.runEntirePackage', async () => {
-        const { pathInitFile, pathWorkspace } = await getPathsProject();
-    
+        // Проверяем, запущен ли в данный момент терминал с Blender
+        if (!terminal) {
+            vscode.window.showErrorMessage('Blender не запущен, некуда отправлять.');
+            return;
+        }
+
+        const { pathWorkspace, pathInitFile } = await getPathsProject();
+        // console.log(pathInitFile);
+
         if (typeof pathInitFile === 'string' && typeof pathWorkspace === 'string') {
             sendCommandToBlender(pathInitFile, pathWorkspace);
         } else {
             // Обработка случая, когда один из путей не определен
-            vscode.window.showErrorMessage('Не удалось получить путь к __init__ файлу или рабочей области');
+            // vscode.window.showErrorMessage('Не удалось получить путь к __init__ файлу или рабочей области');
+            vscode.window.showErrorMessage('Файл __init__ отсутствует к корне проекта');
         }
     });
-    
+
     context.subscriptions.push(disposableRunCurrScript, disposableRunEntirePackage);
 
 
 
 
     // Выбор пути к blender и его Python интерпретатору
-    let pathExecSel = vscode.commands.registerCommand('blendpybridge.pathExecSel', async () => {
+    let disposablePathExecSel = vscode.commands.registerCommand('blendpybridge.pathExecSel', async () => {
+
+        // Проверяем, запущен ли в данный момент терминал
+        if (terminal) {
+            vscode.window.showWarningMessage('Нельзя изменять путь к Blender и Python, пока Blender запущен');
+            return;
+        }
+
+        // Win
+        // \APP\blender-2.83.20-windows-x64\2.83\python\bin\python.exe
+        // \APP\blender-2.93.18-windows-x64\2.93\python\bin\python.exe
+        // \APP\blender-3.0.1  -windows-x64\3.0 \python\bin\python.exe
+        // \APP\blender-3.1.2  -windows-x64\3.1 \python\bin\python.exe
+        // \APP\blender-3.3.12 -windows-x64\3.3 \python\bin\python.exe
+        // \APP\blender-3.6.5  -windows-x64\3.6 \python\bin\python.exe
+        // \APP\blender-4.0.2  -windows-x64\4.0 \python\bin\python.exe
+
+        // Lin
+        // \blender-2.83.20-linux-x64\2.83\python\bin\python3.7m
+        // \blender-2.93.18-linux-x64\2.93\python\bin\python3.9
+        // \blender-3.3.15 -linux-x64\3.3 \python\bin\python3.10
+        // \blender-3.6.8  -linux-x64\3.6 \python\bin\python3.10
+        // \blender-4.0.2  -linux-x64\4.0 \python\bin\python3.10
+
+        // 'win32' ? 'windows' : 'linux'
+        const platform = os.platform();
 
         let filters;
-        if (process.platform === "win32") {
+        if (platform === "win32") {
             // Для Windows показываем только .exe и все файлы
             filters = {
                 'Executable Files': ['exe'],
@@ -257,52 +309,82 @@ export function activate(context: vscode.ExtensionContext) {
         if (fileUri && fileUri[0]) {
             // Если файл выбран, получаем его путь
             let pathExecBlender = fileUri[0].fsPath;
-            // Сохраняем путь к исполняемому файлу Blender в глобальном состоянии расширения
-            await context.globalState.update('pathExecBlender', pathExecBlender);
-            // Показываем сообщение с выбранным путем
+            // console.log(`Выбранный путь: ${pathExecBlender}`);
 
-            try {
-                const blenderVersion = await getBlenderVersion(pathExecBlender);
-                console.log(`Определена версия Blender: ${blenderVersion}`);
-    
-                // Удаление 'blender.exe' из пути, чтобы получить базовый путь
+            // Получаем имя файла из полного пути
+            const fileName = path.basename(pathExecBlender);
+            // console.log(`Имя выбранного файла: ${fileName}`);
+
+            // Проверяем, начинается ли имя файла с 'blender' или 'blender.exe' для различных ОС
+            if ((platform === "win32" && fileName === "blender.exe") || (platform !== "win32" && fileName.startsWith("blender"))) {
+
+                // Опеределяем версию Blender
+                let blenderVersion;
+                try {
+                    blenderVersion = await getBlenderVersion(pathExecBlender);
+                    console.log(`Определена версия Blender: ${blenderVersion}`);
+                    // Если getBlenderVersion успешно выполнилась, значит, выбранный файл вероятно является Blender
+                    await context.globalState.update('pathExecBlender', pathExecBlender);
+                } catch (error) {
+                    vscode.window.showErrorMessage("Произошла ошибка при определении версии Blender.");
+                    return;
+                }
+                
+                // Папка выбранного файла
                 let blenderBasePath = path.dirname(pathExecBlender);
-    
-                // Формирование пути к Python
-                // let pyExecFile = process.platform === "win32" ? 'python.exe' : `python${blenderVersion}`;
-                // !!!!!!!!!!! Нужно сделать обработку для разных систем и Blender-ов, потому что Python в разных местах !!!!!!!!!
-                let pyExecFile = process.platform === "win32" ? 'python.exe' : `python3.10`;
-                console.log(`Blender python: ${pyExecFile}`);
-                let pathExecPython = path.join(blenderBasePath, `${blenderVersion}`, 'python', 'bin', pyExecFile);
-    
-                // Проверка существования файла Python
-                if (fs.existsSync(pathExecPython)) {
+                // console.log(`Имя директории: ${blenderBasePath}`);
+                // Формирование пути к Python директории Blender-а
+                const pythonDir = path.join(blenderBasePath, `${blenderVersion}`, 'python', 'bin');
+                // console.log(`Путь к директории Python: ${pythonDir}`);
+
+                // Существует ли ожидаемый путь до папки с python интерпретатором
+                if (!fs.existsSync(pythonDir)) {
+                    vscode.window.showErrorMessage('Не найдена директория Python для данной версии Blender');
+                    return;
+                }
+
+                let pathExecPython;
+                // Формирование пути к Python интерпретатору Blender-а в завимости от особеннсоей систем и версий Blender для них
+                if (platform === "win32") {
+                    pathExecPython = path.join(pythonDir, 'python.exe');
+                } else {
+                    const files = fs.readdirSync(pythonDir);
+                    const pythonExec = files.find(file => file.startsWith('python'));
+                    pathExecPython = pythonExec ? path.join(pythonDir, pythonExec) : null;
+                }
+
+                // Проверка существования файла Python по собранному пути
+                if (pathExecPython && fs.existsSync(pathExecPython)) {
                     await context.globalState.update('pathExecPython', pathExecPython);
-                    vscode.window.showInformationMessage(`Blender path selected:\n${pathExecBlender}`, 'OK');
-                    vscode.window.showInformationMessage(`Python path: ${pathExecPython}`, 'OK');
+                    vscode.window.showInformationMessage(`Blender path selected:\n${pathExecBlender}`);
+                    vscode.window.showInformationMessage(`Python path: ${pathExecPython}`);
                 } else {
                     vscode.window.showErrorMessage('Не найден интерпретатор Python для данной версии Blender');
                 }
-    
-            } catch (error) {
-                if (error instanceof Error) {
-                    vscode.window.showErrorMessage(error.message);
-                } else {
-                    vscode.window.showErrorMessage('Произошла неизвестная ошибка');
-                }
+
+            } else {
+                vscode.window.showErrorMessage("Выбранный файл не соответствует ожидаемому названию исполняемого файла Blender.");
             }
+
         } else {
             // Если файл не был выбран, показываем предупреждающее сообщение
-            vscode.window.showWarningMessage('Исполняемый файл Blender не выбран', 'OK');
+            vscode.window.showWarningMessage('Исполняемый файл Blender не выбран');
         }
     });
 
     // Добавление команд в подписки контекста расширения, для очистки после отключения расширения
-    context.subscriptions.push(pathExecSel);
+    context.subscriptions.push(disposablePathExecSel);
 
 
     // Зачистка глобальных переменных
-    let pathExecClean = vscode.commands.registerCommand('blendpybridge.pathExecClean', async () => {
+    let disposablePathExecClean = vscode.commands.registerCommand('blendpybridge.pathExecClean', async () => {
+
+        // Проверяем, запущен ли в данный момент терминал
+        if (terminal) {
+            vscode.window.showWarningMessage('Нельзя очистить пути, пока Blender запущен');
+            return;
+        }
+
         // Здесь список ключей, которые вы хотите удалить
         const keysToDelete = ['blenderPaths', 'pathBlenderExe', 'pathExecBlender', 'pathExecPython'];
 
@@ -310,19 +392,18 @@ export function activate(context: vscode.ExtensionContext) {
             await context.globalState.update(key, undefined);
         });
 
-        vscode.window.showInformationMessage('Путь к Blender из глобальных переменных был удален', 'OK');
+        vscode.window.showInformationMessage('Путь к Blender из глобальных переменных был удален');
     });
 
-    context.subscriptions.push(pathExecClean);
+    context.subscriptions.push(disposablePathExecClean);
 
 
 
 
     // ######## ######## ######## ######## DEBUG ZONE ######## ######## ######## ########
-    // Вывод путей к Blender и к Python
-    let pathExecShow = vscode.commands.registerCommand('blendpybridge.pathExecShow', async () => {
-        // Заменить на путь Python Blender <---------------------------------
-        // const pathPythonExe = await getPathPythonExe(context);
+    // Вывод в\о всплывающие окошки путей к Blender и к Python
+    let disposablePathExecShow = vscode.commands.registerCommand('blendpybridge.pathExecShow', async () => {
+        // Получение путей из глобального пространства переменных из VS Code
         const pathExecPython = context.globalState.get<string>('pathExecPython');
         const pathExecBlender = context.globalState.get<string>('pathExecBlender');
 
@@ -330,40 +411,42 @@ export function activate(context: vscode.ExtensionContext) {
             vscode.window.showInformationMessage(`Текущий путь Python: ${pathExecPython}`, 'OK');
             
         } else {
-            vscode.window.showWarningMessage(`Текущий путь Python не определен`, 'OK');
+            vscode.window.showWarningMessage(`Текущий путь Python не определен`);
         }
-        
+
         if (pathExecBlender) {
             vscode.window.showInformationMessage(`Текущий путь Blender: ${pathExecBlender}`, 'OK');
         } else {
-            vscode.window.showWarningMessage(`Текущий путь Blender не определен`, 'OK');
+            vscode.window.showWarningMessage(`Текущий путь Blender не определен`);
         }
     });
 
-    context.subscriptions.push(pathExecShow);
+    context.subscriptions.push(disposablePathExecShow);
 
 
 
     // Вывод всех путей для формирования команд
     let disposableShowPathsProject = vscode.commands.registerCommand('blendpybridge.showPathsProject', async () => {
-        const { pathCurrPyFile, pathWorkspace, pathInitFile } = await getPathsProject();
-    
-        if (pathCurrPyFile) {
-            vscode.window.showInformationMessage(`Путь к исполняемому Python файлу: ${pathCurrPyFile}`, 'OK');
-        } else {
-            vscode.window.showWarningMessage('Нет активного Python файла', 'OK');
-        }
-    
+        // Получаем пути проекта
+        const { pathWorkspace, pathCurrPyFile, pathInitFile } = await getPathsProject();
+
+        // Если есть воркспейс
         if (pathWorkspace) {
-            vscode.window.showInformationMessage(`Путь главной папки проекта: ${pathWorkspace}`, 'OK');
+            vscode.window.showInformationMessage(`Путь к главной папки проекта: ${pathWorkspace}`, 'OK');
+
+            if (pathCurrPyFile) {
+                vscode.window.showInformationMessage(`Путь к исполняемому Python файлу: ${pathCurrPyFile}`, 'OK');
+            } else {
+                vscode.window.showWarningMessage('Нет активного Python файла');
+            }
+
             if (pathInitFile) {
-                // vscode.window.showInformationMessage(`В рабочей области есть __init__.py файл: ${pathInitFile}`, 'OK');
-                vscode.window.showInformationMessage(`В рабочей области есть __init__.py файл - это пакет`, 'OK');
+                vscode.window.showInformationMessage(`В рабочей области есть __init__.py файл - это пакет: ${pathInitFile}`, 'OK');
             } else {
                 vscode.window.showWarningMessage('В рабочей области нет __init__.py файла - проект не является пакетом', 'OK');
             }
         } else {
-            vscode.window.showWarningMessage('Нет рабочей области', 'OK');
+            vscode.window.showWarningMessage('Нет рабочей области');
         }
     });
 
@@ -379,42 +462,3 @@ export function activate(context: vscode.ExtensionContext) {
 export function deactivate() {}
 
 
-
-// // Структура для хранения путей
-// const blenderPaths = {
-//     'windows': {
-//         '3.6': 'Путь/к/Blender/3.6/на/Windows',
-//         '4.0': 'Путь/к/Blender/4.0/на/Windows',
-//     },
-//     'linux': {
-//         '3.6': '/mnt/LIN_DATA/APP/STEAM_LINUX/steamapps/common/Blender/3.6/python/bin/python3.10',
-//         '4.0': '/mnt/LIN_DATA/APP/STEAM_LINUX/steamapps/common/Blender/4.0/python/bin/python3.10',
-//     }
-// };
-
-// function getBlenderPythonPath(blenderVersion: string): string {
-//     const platform = os.platform() === 'win32' ? 'windows' : 'linux';
-    
-//     // Получаем базовый путь для данной ОС и версии Blender
-//     const basePath = blenderPaths[platform][blenderVersion];
-//     if (!basePath) {
-//         throw new Error(`Путь для Blender версии ${blenderVersion} на платформе ${platform} не найден.`);
-//     }
-
-//     // Формируем полный путь к исполняемому файлу Python
-//     if (platform === 'windows') {
-//         return path.join(basePath, 'python.exe');
-//     } else {
-//         // Для Linux путь уже включает имя файла
-//         return basePath;
-//     }
-// }
-
-// // Пример использования
-// try {
-//     const blenderVersion = '3.6'; // Пример, версия может быть получена динамически
-//     const pythonPath = getBlenderPythonPath(blenderVersion);
-//     console.log(pythonPath);
-// } catch (error) {
-//     console.error(error.message);
-// }
