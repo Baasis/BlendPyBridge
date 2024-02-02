@@ -1,5 +1,6 @@
 import gc
 import sys
+import inspect
 
 import bpy
 
@@ -7,37 +8,34 @@ import bpy
 # Разрегистрация старой версии
 #### Анализ запускаемого файла для поиска классов для разрегистрации
 def UNregister(package_name):
+    print(f'\033[38;5;208m  def UNregister(package_name)  \033[0m')
+
+    class_registered = []
+
+    for cls_name in dir(bpy.types):
+        # Получаем ссылку на элемент в bpy.types
+        cls = getattr(bpy.types, cls_name)
+        # Если ссылка является классом
+        if isinstance(cls, type):
+            # И начинается с имени модуля пользователя
+            if cls.__module__.startswith(package_name):
+                print(' + ', cls)
+                class_registered.append(cls.__name__)
+
+                try:
+                    bpy.utils.unregister_class(cls)
+                    print(f'\t- {class_registered[-1]} разрегистрирован')
+                except Exception as e:
+                    print(f'\t- Ошибка при разрегистрации {class_registered[-1]}: {e}')
+
+    print(class_registered)
+
+
     addon_modules = [mod for mod in sys.modules if mod.startswith(package_name)]
 
-    # Множество для хранения имен обработанных классов
-    processed_classes = set()
-
-    # Используем копию списка, так как будем изменять sys.modules
-    for module_name in list(addon_modules):
+    for module_name in addon_modules:
         module = sys.modules[module_name]
         print(f'\n* Обработка модуля: {module_name}')
-
-        for name in dir(module):
-            obj = getattr(module, name)
-
-            exclusion_classes = [bpy.types.PropertyGroup, bpy.types.Panel, ]
-            # if isinstance(obj, type) and name not in processed_classes and not issubclass(obj, bpy.types.PropertyGroup):
-            if isinstance(obj, type) and name not in processed_classes and not any(issubclass(obj, cls) for cls in exclusion_classes):
-                # Проверяем, есть ли у класса атрибут bl_rna
-                if hasattr(obj, "bl_rna"):
-                    processed_classes.add(name)
-                    message = f'\t- Пациент {name} - '
-
-                    if hasattr(bpy.utils, 'unregister_class'):
-                        try:
-                            bpy.utils.unregister_class(obj)
-                            message += 'разрегистрирован'
-                        except Exception as e:
-                            message += f'ошибка: {e}'
-                    else:
-                        message += 'bpy.utils.unregister_class не доступен'
-                    
-                    print(message)
         
         # Удаляем модуль из sys.modules
         del sys.modules[module_name]
