@@ -89,6 +89,12 @@ export function activate(context: vscode.ExtensionContext) {
     // Ссылка на созданный терминал
     let terminal: vscode.Terminal | undefined;
 
+    context.subscriptions.push(vscode.window.onDidCloseTerminal(closedTerminal => {
+        if (closedTerminal === terminal) {
+            terminal = undefined;
+        }
+    }));
+
     // Регистрация команды 'blendpybridge.start' в контексте расширения, оперделённую в package.json
     let disposableStart = vscode.commands.registerCommand('blendpybridge.startBlender', async () => {
 
@@ -129,6 +135,7 @@ export function activate(context: vscode.ExtensionContext) {
         // Создание терминала и запуск Blender с Socket сервером
         terminal = vscode.window.createTerminal({
             name: terminalName,
+            isTransient: true,
             shellPath: pathExecBlender,
             shellArgs: ["--python", scriptServerSocket]
         });
@@ -136,15 +143,6 @@ export function activate(context: vscode.ExtensionContext) {
 
         // Отображение окна терминала, если он был скрыт и переключение на нужный
         terminal.show();
-
-        // Обоработчик жизненного цикла терминала
-        const onDidCloseTerminal = vscode.window.onDidCloseTerminal(closedTerminal => {
-            if (closedTerminal === terminal) {
-                terminal = undefined;
-            }
-        });
-
-        context.subscriptions.push(onDidCloseTerminal);
     });
 
     context.subscriptions.push(disposableStart);
