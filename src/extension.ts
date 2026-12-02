@@ -1,4 +1,6 @@
 import * as os from 'os';
+import * as fs from 'fs';
+import { randomBytes } from 'crypto';
 import * as net from 'net';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -50,36 +52,41 @@ async function getPathsProject() {
 
 
 
-// Клиент сетевого сокета для откправки путей в Blender
-// Async ненужен т.к. функции connect и wrtite уже асинхронные
-function sendCommandToBlender(pathWorkspace: string, pathPyFile: string) {
-    const client = new net.Socket();
-    // Указываем порт, на котором слушает ваш Python сервер
-    const port = 3264;
-    const host = 'localhost';
-
-    client.connect(port, host, () => {
-        console.log('Connected to Blender server');
-        const command = `${pathWorkspace}\n${pathPyFile}`;
-        client.write(command, 'utf-8', () => {
-            console.log('Command sent to Blender');
-            // Закрываем соединение после отправки
-            client.end();
-        });
-    });
-
-    client.on('error', (err) => {
-        console.error('Connection error:', err);
-        vscode.window.showErrorMessage('Ошибка подключения к Blender');
-    });
-
-    client.on('close', () => {
-        console.log('Connection closed');
-    });
+interface Session {
+    endpoint: string;
+    token: string;
 }
 
+function removeEndpoint(session: Session) {
+    for (const file of [session.endpoint, path.join(path.dirname(session.endpoint), 'port.tmp')]) {
+        fs.rmSync(file, { force: true });
+    }
+    fs.rmdirSync(path.dirname(session.endpoint));
+}
 
-
+function sendCommand(session: Session, action: 'run' | 'stop', file: string) {
+    if (!fs.existsSync(session.endpoint)) {
+        vscode.window.showWarningMessage('Сервер Blender ещё не готов.');
+        return;
+    }
+    const port = Number(fs.readFileSync(session.endpoint, 'ascii'));
+    const client = net.createConnection({ host: '127.0.0.1', port }, () => {
+        client.end(JSON.stringify({ token: session.token, action, file }) + '\n');
+    });
+    let response = '';
+    client.setEncoding('utf8');
+    client.on('data', chunk => { response += chunk; });
+    client.on('end', () => {
+        try {
+            const result = JSON.parse(response);
+            if (result.error) { vscode.window.showErrorMessage(result.error); }
+            for (const warning of result.warnings ?? []) { vscode.window.showWarningMessage(warning); }
+        } catch {
+            vscode.window.showErrorMessage('Blender закрыл соединение без результата.');
+        }
+    });
+    client.on('error', err => vscode.window.showErrorMessage(`Ошибка подключения к Blender: ${err.message}`));
+}
 
 // activate срабатывает при активации расширения
 export function activate(context: vscode.ExtensionContext) {
@@ -89,9 +96,18 @@ export function activate(context: vscode.ExtensionContext) {
     // Ссылка на созданный терминал
     let terminal: vscode.Terminal | undefined;
 
+    let session: Session | undefined;
+    function clearSession() {
+        if (session) {
+            removeEndpoint(session);
+            session = undefined;
+        }
+        terminal = undefined;
+    }
+    context.subscriptions.push({ dispose: () => { terminal?.dispose(); clearSession(); } });
     context.subscriptions.push(vscode.window.onDidCloseTerminal(closedTerminal => {
         if (closedTerminal === terminal) {
-            terminal = undefined;
+            clearSession();
         }
     }));
 
@@ -133,13 +149,20 @@ export function activate(context: vscode.ExtensionContext) {
         // [HKEY_LOCAL_MACHINE\Software\Microsoft\Command Processor\Autorun]
         // New String -> Autorun -> @chcp 65001>nul
         // Создание терминала и запуск Blender с Socket сервером
-        terminal = vscode.window.createTerminal({
-            name: terminalName,
-            isTransient: true,
-            shellPath: pathExecBlender,
-            shellArgs: ["--python", scriptServerSocket]
-        });
-        
+        session = {
+            endpoint: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'blendpybridge-')), 'port'),
+            token: randomBytes(32).toString('hex')
+        };
+        try {
+            terminal = vscode.window.createTerminal({
+                name: terminalName, isTransient: true, shellPath: pathExecBlender,
+                shellArgs: ['--python', scriptServerSocket],
+                env: { BLENDPYBRIDGE_ENDPOINT: session.endpoint, BLENDPYBRIDGE_TOKEN: session.token }
+            });
+        } catch (error) {
+            clearSession();
+            throw error;
+        }
 
         // Отображение окна терминала, если он был скрыт и переключение на нужный
         terminal.show();
@@ -150,50 +173,26 @@ export function activate(context: vscode.ExtensionContext) {
 
 
 
-    // Обработчик команды для запуска текущего скрипта
-    let disposableRunCurrScript = vscode.commands.registerCommand('blendpybridge.runCurrScript', async () => {
-        // Проверяем, запущен ли в данный момент терминал с Blender
-        if (!terminal) {
-            vscode.window.showErrorMessage('Blender не запущен, некуда отправлять.');
-            return;
-        }
-
-        const { pathWorkspace, pathCurrPyFile } = await getPathsProject();
-        // console.log(pathCurrPyFile);
-
-        if (typeof pathCurrPyFile === 'string' && typeof pathWorkspace === 'string') {
-            sendCommandToBlender(pathWorkspace, pathCurrPyFile);
-        } else {
-            // Обработка случая, когда один из путей не определен
-            // vscode.window.showErrorMessage('Не удалось получить путь к файлу скрипта или рабочей области. Возможно выбран не *.py файл', 'OK');
-            vscode.window.showErrorMessage('Выбран не *.py файл');
-        }
-    });
-
-    // Обработчик команды для запуска всего пакета
-    let disposableRunEntirePackage = vscode.commands.registerCommand('blendpybridge.runEntirePackage', async () => {
-        // Проверяем, запущен ли в данный момент терминал с Blender
-        if (!terminal) {
-            vscode.window.showErrorMessage('Blender не запущен, некуда отправлять.');
-            return;
-        }
-
-        const { pathWorkspace, pathInitFile } = await getPathsProject();
-        // console.log(pathInitFile);
-
-        if (typeof pathInitFile === 'string' && typeof pathWorkspace === 'string') {
-            sendCommandToBlender(pathWorkspace, pathInitFile);
-        } else {
-            // Обработка случая, когда один из путей не определен
-            // vscode.window.showErrorMessage('Не удалось получить путь к __init__ файлу или рабочей области');
-            vscode.window.showErrorMessage('Файл __init__ отсутствует к корне проекта');
-        }
-    });
-
-    context.subscriptions.push(disposableRunCurrScript, disposableRunEntirePackage);
-
-
-
+    function registerTargetCommand(id: string, root: boolean, action: 'run' | 'stop') {
+        context.subscriptions.push(vscode.commands.registerCommand('blendpybridge.' + id, async () => {
+            const currentSession = session;
+            if (!currentSession) {
+                vscode.window.showErrorMessage('Сначала запустите Blender через Shift+F7.');
+                return;
+            }
+            const { pathWorkspace, pathCurrPyFile, pathInitFile } = await getPathsProject();
+            const file = root ? pathInitFile : pathCurrPyFile;
+            if (!file || !pathWorkspace) {
+                vscode.window.showErrorMessage(root ? 'В корне папки workspace нет __init__.py.' : 'Откройте Python-файл в рабочей области.');
+                return;
+            }
+            if (session === currentSession) { sendCommand(currentSession, action, file); }
+        }));
+    }
+    registerTargetCommand('runEntirePackage', true, 'run');
+    registerTargetCommand('runCurrScript', false, 'run');
+    registerTargetCommand('stopEntirePackage', true, 'stop');
+    registerTargetCommand('stopCurrScript', false, 'stop');
 
     // Выбор пути к blender
     let disposablePathExecSel = vscode.commands.registerCommand('blendpybridge.pathExecSel', async () => {

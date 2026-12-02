@@ -6,5 +6,7 @@
 	"command.pathExecShow.title": "Показать путь к Blender",
 	"command.showPathsProject.title": "Показать пути проекта",
 	"command.runCurrScript.title": "Запустить текущий скрипт в Blender",
-	"command.runEntirePackage.title": "Запустить весь пакет в Blender"
+	"command.runEntirePackage.title": "Запустить весь пакет в Blender",
+	"command.stopEntirePackage.title": "Отключить пакет корневой папки",
+	"command.stopCurrScript.title": "Отключить активный скрипт или пакет"
   }

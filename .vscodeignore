@@ -2,10 +2,15 @@
 .vscode-test/**
 src/**
 .gitignore
+.gitattributes
+*.vsix
 .yarnrc
 vsc-extension-quickstart.md
 **/tsconfig.json
-**/.eslintrc.json
+eslint.config.mjs
+test/**
+out/test/**
+AGENTS*.md
 **/*.map
 **/*.ts
 docs/

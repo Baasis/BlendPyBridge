@@ -6,7 +6,7 @@
     "name": "Andrei Zhitkov - Baasis - Andy"
   },
   "publisher": "BaasiS",
-  "version": "2612.1.0",
+  "version": "2612.2.0",
   "engines": {
     "vscode": "^1.84.0"
   },
@@ -61,6 +61,16 @@
         "category": "BlendPyBridge",
         "title": "%command.runEntirePackage.title%",
         "command": "blendpybridge.runEntirePackage"
+      },
+      {
+        "category": "BlendPyBridge",
+        "title": "%command.stopEntirePackage.title%",
+        "command": "blendpybridge.stopEntirePackage"
+      },
+      {
+        "category": "BlendPyBridge",
+        "title": "%command.stopCurrScript.title%",
+        "command": "blendpybridge.stopCurrScript"
       }
     ],
     "keybindings": [
@@ -73,9 +83,19 @@
         "key": "Shift+F8",
         "when": "editorTextFocus"
       },
-			{
+      {
         "command": "blendpybridge.runCurrScript",
         "key": "Shift+F9",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "blendpybridge.stopEntirePackage",
+        "key": "Alt+F8",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "blendpybridge.stopCurrScript",
+        "key": "Alt+F9",
         "when": "editorTextFocus"
       }
     ]
@@ -85,21 +105,17 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
-    "lint": "eslint src --ext ts",
-    "test": "node ./out/test/runTest.js"
+    "lint": "eslint src",
+    "test": "node ./test/run.cjs"
   },
   "devDependencies": {
-    "@types/mocha": "^10.0.3",
     "@types/node": "18.x",
-    "@types/vscode": "^1.84.0",
-    "@typescript-eslint/eslint-plugin": "^6.9.0",
-    "@typescript-eslint/parser": "^6.9.0",
-    "@vscode/test-electron": "^2.3.6",
-    "esbuild": "^0.19.10",
-    "eslint": "^8.52.0",
-    "glob": "^10.3.10",
-    "mocha": "^10.2.0",
-    "typescript": "^5.2.2"
+    "@types/vscode": "~1.84.0",
+    "@stylistic/eslint-plugin": "^6.0.1",
+    "@vscode/test-electron": "^3.1.0",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.74.0"
   },
   "license": "LICENSE.txt",
   "bugs": {

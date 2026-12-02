@@ -6,5 +6,7 @@
     "command.pathExecShow.title": "Print path Blender",
     "command.showPathsProject.title": "Show paths Project",
     "command.runCurrScript.title": "Run the current script in Blender",
-    "command.runEntirePackage.title": "Run the entire package in Blender"
+    "command.runEntirePackage.title": "Run the entire package in Blender",
+    "command.stopEntirePackage.title": "Disable the workspace package",
+    "command.stopCurrScript.title": "Disable the active script or package"
   }
