@@ -57,6 +57,12 @@ def main():
                 command('run', probe)
                 command('stop', probe)
 
+            temp_check = directory / 'bridge_temp_check.py'
+            temp_check.write_text('import bpy\nfrom pathlib import Path\n'
+                                  f'assert Path(bpy.app.tempdir).resolve().is_relative_to(Path({tmp!r}).resolve()), bpy.app.tempdir\n',
+                                  encoding='utf-8')
+            command('run', temp_check)
+            command('stop', temp_check)
             a, b = 'BRIDGEDEMO_PT_scene', 'BRIDGEDEMOTOOLS_PT_objects'
             command('run', first)
             command('run', second)

@@ -59,7 +59,7 @@ def start_bridge():
     pending = endpoint.with_suffix('.tmp')
     pending.write_text(str(port), encoding='ascii')
     pending.replace(endpoint)
-    print(f'BlendPyBridge готов: 127.0.0.1:{port}', flush=True)
+    print(loader.tr('BlendPyBridge is ready at 127.0.0.1:{0}', port), flush=True)
 
 
 start_bridge()

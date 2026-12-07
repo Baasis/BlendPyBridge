@@ -4,6 +4,7 @@ src/**
 .gitignore
 .gitattributes
 *.vsix
+builds/**
 .yarnrc
 vsc-extension-quickstart.md
 **/tsconfig.json

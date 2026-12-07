@@ -1,12 +1,14 @@
 {
 	"blendpybridge.description": "Удобная разработка скриптов и аддонов для Blender с помощью VS Code.",
-	"command.startBlender.title": "Запустить Blender с сокет сервером",
+	"command.openSettings.title": "Открыть настройки",
+	"config.blenderPath.description": "Полный путь к исполняемому файлу Blender для следующего запуска. [Выбрать файл…](command:blendpybridge.pathExecSel) · [Сбросить путь](command:blendpybridge.pathExecClean)\n\n[Открыть настройки BlendPyBridge и сочетания клавиш](command:blendpybridge.openSettings)",
+	"command.startBlender.title": "Запустить Blender",
 	"command.pathExecSel.title": "Выбрать исполняемый файл Blender",
-	"command.pathExecClean.title": "Очистить путь к Blender",
-	"command.pathExecShow.title": "Показать путь к Blender",
-	"command.showPathsProject.title": "Показать пути проекта",
-	"command.runCurrScript.title": "Запустить текущий скрипт в Blender",
-	"command.runEntirePackage.title": "Запустить весь пакет в Blender",
-	"command.stopEntirePackage.title": "Отключить пакет корневой папки",
+	"command.pathExecClean.title": "Сбросить путь к исполняемому файлу Blender",
+	"command.pathExecShow.title": "Показать путь к исполняемому файлу Blender",
+	"command.showPathsProject.title": "Показать цели запуска",
+	"command.runCurrScript.title": "Запустить активный скрипт или пакет",
+	"command.runEntirePackage.title": "Запустить пакет из корня папки рабочей области",
+	"command.stopEntirePackage.title": "Отключить пакет из корня папки рабочей области",
 	"command.stopCurrScript.title": "Отключить активный скрипт или пакет"
   }

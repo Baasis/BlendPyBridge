@@ -16,10 +16,53 @@ exports.run = async function () {
     const fixture = process.env.BLENDPYBRIDGE_TEST_WORKSPACE;
     if (!fixture) { return; }
     assert.equal(path.relative(vscode.workspace.workspaceFile.fsPath, fixture), '');
+    const { blenderPath, migrateBlenderPath, saveBlenderPath } = require('../out/blenderPath');
+    const saved = new Map([['pathExecBlender', 'previous-path']]);
+    const legacy = { globalState: {
+        get: key => saved.get(key),
+        update: async (key, value) => saved.set(key, value)
+    } };
+    const config = vscode.workspace.getConfiguration('blendpybridge');
+    const originalPath = config.inspect('blenderPath').globalValue;
+    try {
+        await saveBlenderPath(undefined);
+        await migrateBlenderPath(legacy);
+        assert.equal(blenderPath(legacy), 'previous-path');
+        assert.equal(saved.get('pathExecBlender'), undefined);
+        await saveBlenderPath('manually-configured');
+        saved.set('pathExecBlender', 'older-path');
+        await migrateBlenderPath(legacy);
+        assert.equal(blenderPath(legacy), 'manually-configured');
+        await saveBlenderPath(undefined);
+        await migrateBlenderPath(legacy);
+        assert.equal(blenderPath(legacy), '');
+    } finally {
+        await saveBlenderPath(originalPath);
+    }
     const roots = vscode.workspace.workspaceFolders;
     assert.equal(roots.length, 2);
     const nested = vscode.Uri.joinPath(roots[1].uri, '__init__.py');
-    assert.equal(vscode.workspace.getWorkspaceFolder(nested).uri.fsPath, roots[1].uri.fsPath);
+    const { resolveTarget } = require('../out/target');
+    const externalFolder = vscode.Uri.file(path.join(path.dirname(fixture), 'external addon'));
+    await vscode.workspace.fs.createDirectory(externalFolder);
+    const externalInit = vscode.Uri.joinPath(externalFolder, '__init__.py');
+    const externalScript = vscode.Uri.joinPath(externalFolder, 'example.py');
+    const nestedText = vscode.Uri.joinPath(roots[1].uri, 'notes.txt');
+    for (const uri of [nested, nestedText, externalInit, externalScript]) {
+        await vscode.workspace.fs.writeFile(uri, Buffer.from(''));
+    }
+    for (const uri of [externalInit, externalScript]) {
+        const editor = await vscode.window.showTextDocument(uri);
+        assert.equal(await resolveTarget(editor.document.uri, false), uri.fsPath);
+        assert.equal(await resolveTarget(editor.document.uri, true), undefined);
+    }
+    assert.equal(await resolveTarget(nested, false), nested.fsPath);
+    assert.equal(await resolveTarget(nestedText, true), nested.fsPath);
+    assert.equal(await resolveTarget(nestedText, false), undefined);
+    assert.equal(await resolveTarget(vscode.Uri.joinPath(roots[0].uri, 'main.py'), true), undefined);
+    assert.equal(await resolveTarget(vscode.Uri.parse('untitled:example.py'), false), undefined);
+    assert.equal(await resolveTarget(externalScript.with({ scheme: 'git' }), false), undefined);
+    assert.equal(await resolveTarget(undefined, false), undefined);
 
     const extra = vscode.Uri.file(path.join(path.dirname(fixture), 'another'));
     await new Promise((resolve, reject) => {
@@ -38,5 +81,5 @@ exports.run = async function () {
     });
     assert.equal(vscode.workspace.workspaceFolders.length, 3);
     assert.ok(extension.isActive);
-    console.log('BlendPyBridge: команды зарегистрированы, вложенный корень выбран, третья папка добавлена.');
+    console.log('PASS: external script and package, workspace root selection, virtual documents, workspace folder changes');
 };

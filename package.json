@@ -6,7 +6,8 @@
     "name": "Andrei Zhitkov - Baasis - Andy"
   },
   "publisher": "BaasiS",
-  "version": "2612.2.0",
+  "version": "2612.7.0",
+  "l10n": "./l10n",
   "engines": {
     "vscode": "^1.84.0"
   },
@@ -23,10 +24,26 @@
   ],
   "pricing": "Free",
   "icon": "images/icons.png",
-  "activationEvents": [],
+  "activationEvents": ["onStartupFinished"],
   "main": "./out/extension.js",
   "contributes": {
+    "configuration": {
+      "title": "BlendPyBridge",
+      "properties": {
+        "blendpybridge.blenderPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%config.blenderPath.description%"
+        }
+      }
+    },
     "commands": [
+      {
+        "category": "BlendPyBridge",
+        "title": "%command.openSettings.title%",
+        "command": "blendpybridge.openSettings"
+      },
       {
         "category": "BlendPyBridge",
         "title": "%command.startBlender.title%",
@@ -101,6 +118,8 @@
     ]
   },
   "scripts": {
+    "prepackage": "node -e \"require('node:fs').mkdirSync('builds', { recursive: true })\"",
+    "package": "vsce package --no-dependencies --out builds",
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
