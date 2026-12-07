@@ -6,7 +6,7 @@
     "name": "Andrei Zhitkov - Baasis - Andy"
   },
   "publisher": "BaasiS",
-  "version": "2612.7.0",
+  "version": "2612.7.1",
   "l10n": "./l10n",
   "engines": {
     "vscode": "^1.84.0"
@@ -35,6 +35,12 @@
           "default": "",
           "scope": "machine",
           "markdownDescription": "%config.blenderPath.description%"
+        },
+        "blendpybridge.startBlenderOnRun": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "%config.startBlenderOnRun.description%"
         }
       }
     },

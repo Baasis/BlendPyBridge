@@ -53,14 +53,18 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         loader.execute('run', duplicate)
     except RuntimeError as err:
-        assert str(addon.resolve()) in str(err)
+        assert '·' in str(err) and str(addon.resolve()) in str(err)
     else:
         raise AssertionError('Одноимённая копия принята')
     assert bpy.app.handlers.save_pre.count(first.on_save) == 2
     bpy.app.handlers.load_post.append(first.later)
+    bpy.app.timers.register(first.later, first_interval=600)
     messages = loader.execute('stop', addon)
-    assert any('load_post' in item and 'later' in item for item in messages)
+    assert any('load_post' in item and 'probe.later' in item and item.count('·') == 2 for item in messages)
+    assert any('probe.later' in item and item.count('·') == 1 for item in messages)
     assert first.later in bpy.app.handlers.load_post
+    assert bpy.app.timers.is_registered(first.later)
+    bpy.app.timers.unregister(first.later)
     assert first.on_save not in bpy.app.handlers.save_pre
     assert not bpy.app.timers.is_registered(first_timer)
     assert bpy.app.handlers.save_pre.count(second.on_save) == 2

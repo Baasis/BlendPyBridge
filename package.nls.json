@@ -2,6 +2,7 @@
     "blendpybridge.description": "Convenient scripting and addon development for Blender using VS Code.",
     "command.openSettings.title": "Open Settings",
     "config.blenderPath.description": "Absolute path to the Blender executable used for the next session. [Browse…](command:blendpybridge.pathExecSel) · [Clear path](command:blendpybridge.pathExecClean)\n\n[Open BlendPyBridge settings and keyboard shortcuts](command:blendpybridge.openSettings)",
+    "config.startBlenderOnRun.description": "Start Blender when running a script or package without an active BlendPyBridge session.",
     "command.startBlender.title": "Start Blender",
     "command.pathExecSel.title": "Select Blender Executable",
     "command.pathExecClean.title": "Clear Blender Executable Path",

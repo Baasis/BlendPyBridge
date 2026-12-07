@@ -97,9 +97,13 @@ def clean_callbacks(recorded, observed):
                 continue
 
         function = defining_function(callback)
-        label = f'{slot}: {function.__module__}.{function.__qualname__}'
+        name = f'{function.__module__}.{function.__qualname__}'
+        label = f'{slot}: {name}'
         if key not in recorded:
-            messages.append(tr('A callback added after registration is still active: {0}', label))
+            if slot == 'timer':
+                messages.append(tr('Timer is still active · Function: {0}', name))
+            else:
+                messages.append(tr('Handler is still active · Event: {0} · Function: {1}', slot, name))
         elif slot == 'timer':
             bpy.app.timers.unregister(callback)
             messages.append(tr('The bridge removed a remaining timer: {0}', label))
@@ -132,7 +136,7 @@ def unload(name):
     remaining = registered_classes(name)
     if remaining:
         names = ', '.join(f'{cls.__module__}.{cls.__qualname__}' for cls in remaining)
-        raise RuntimeError(tr('Blender could not unregister these classes: {0}. Reload stopped.', names))
+        raise RuntimeError(tr('Unloading could not finish · Classes still registered: {0}', names))
     for key in list(sys.modules):
         if owned(key, name):
             del sys.modules[key]
@@ -159,7 +163,7 @@ def execute(action, filename):
     warnings = []
     if name in active:
         if active[name].file != file:
-            raise RuntimeError(tr('The name {0} is already in use by {1}.', name, active[name].file))
+            raise RuntimeError(tr('The name {0} is already in use · Loaded file: {1}', name, active[name].file))
         warnings = unload(name)
     elif action == 'stop':
         raise RuntimeError(tr('The bridge has not started {0}.', file))

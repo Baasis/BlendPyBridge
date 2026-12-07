@@ -2,6 +2,7 @@
 	"blendpybridge.description": "Удобная разработка скриптов и аддонов для Blender с помощью VS Code.",
 	"command.openSettings.title": "Открыть настройки",
 	"config.blenderPath.description": "Полный путь к исполняемому файлу Blender для следующего запуска. [Выбрать файл…](command:blendpybridge.pathExecSel) · [Сбросить путь](command:blendpybridge.pathExecClean)\n\n[Открыть настройки BlendPyBridge и сочетания клавиш](command:blendpybridge.openSettings)",
+	"config.startBlenderOnRun.description": "Запускать Blender при запуске скрипта или пакета без активной сессии BlendPyBridge.",
 	"command.startBlender.title": "Запустить Blender",
 	"command.pathExecSel.title": "Выбрать исполняемый файл Blender",
 	"command.pathExecClean.title": "Сбросить путь к исполняемому файлу Blender",

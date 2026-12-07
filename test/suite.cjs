@@ -82,4 +82,10 @@ exports.run = async function () {
     assert.equal(vscode.workspace.workspaceFolders.length, 3);
     assert.ok(extension.isActive);
     console.log('PASS: external script and package, workspace root selection, virtual documents, workspace folder changes');
+
+    const blender = process.env.BLENDPYBRIDGE_TEST_BLENDER;
+    if (blender) {
+        const checkStartup = require('./startup.cjs');
+        await checkStartup(blender, path.dirname(fixture), nested, externalScript);
+    }
 };

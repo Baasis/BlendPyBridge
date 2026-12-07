@@ -15,8 +15,11 @@ async function main() {
             vscodeExecutablePath: process.env.VSCODE_EXECUTABLE_PATH || undefined,
             extensionDevelopmentPath: path.resolve(__dirname, '..'),
             extensionTestsPath: path.join(__dirname, 'suite.cjs'),
-            extensionTestsEnv: { BLENDPYBRIDGE_TEST_WORKSPACE: workspace },
-            launchArgs: [workspace, '--disable-extensions', '--user-data-dir', path.join(directory, 'profile'),
+            extensionTestsEnv: {
+                BLENDPYBRIDGE_TEST_WORKSPACE: workspace,
+                BLENDPYBRIDGE_TEST_BLENDER: process.env.BLENDPYBRIDGE_TEST_BLENDER || ''
+            },
+            launchArgs: [workspace, '--locale=en', '--disable-extensions', '--user-data-dir', path.join(directory, 'profile'),
                 '--extensions-dir', path.join(directory, 'extensions')]
         });
     } finally {

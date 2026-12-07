@@ -2,6 +2,7 @@ import * as os from 'os';
 import * as fs from 'fs';
 import { randomBytes } from 'crypto';
 import * as net from 'net';
+import { setTimeout as delay } from 'timers/promises';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { resolveTarget } from './target';
@@ -15,6 +16,7 @@ interface Session {
     executable: string;
     endpoint: string;
     token: string;
+    port?: number;
 }
 
 function isBlenderExecutable(file: string) {
@@ -38,11 +40,8 @@ function removeEndpoint(session: Session) {
 }
 
 function sendCommand(session: Session, action: 'run' | 'stop', file: string) {
-    if (!fs.existsSync(session.endpoint)) {
-        vscode.window.showWarningMessage(vscode.l10n.t('The Blender server is not ready yet.'));
-        return;
-    }
-    const port = Number(fs.readFileSync(session.endpoint, 'ascii'));
+    const { port } = session;
+    if (port === undefined) { return; }
     const client = net.createConnection({ host: '127.0.0.1', port }, () => {
         client.end(JSON.stringify({ token: session.token, action, file }) + '\n');
     });
@@ -69,19 +68,22 @@ export async function activate(context: vscode.ExtensionContext) {
         vscode.window.showWarningMessage(vscode.l10n.t('Could not migrate the saved Blender path: {0}', String(error)));
     }
 
-    // Имя терминала
-    const terminalName = "BlendPyBridge";
-    // Ссылка на созданный терминал
     let terminal: vscode.Terminal | undefined;
-
     let session: Session | undefined;
+    let starting = false;
+
     const refreshSettings = registerSettingsPage(context, () => session?.executable);
     function clearSession() {
-        if (session) {
-            removeEndpoint(session);
-            session = undefined;
-        }
+        const closedSession = session;
+        session = undefined;
         terminal = undefined;
+        if (closedSession) {
+            try {
+                removeEndpoint(closedSession);
+            } catch (error) {
+                console.warn('Could not remove the BlendPyBridge endpoint:', error);
+            }
+        }
         refreshSettings();
     }
     context.subscriptions.push({ dispose: () => { terminal?.dispose(); clearSession(); } });
@@ -91,90 +93,138 @@ export async function activate(context: vscode.ExtensionContext) {
         }
     }));
 
-    // Регистрация команды 'blendpybridge.start' в контексте расширения, оперделённую в package.json
-    let disposableStart = vscode.commands.registerCommand('blendpybridge.startBlender', async () => {
-
-        // Проверка запущен ли в данный момент терминал чтобы заблокировать старт дубля
-        if (terminal) {
-            vscode.window.showWarningMessage(vscode.l10n.t('Blender is already running in this session.'));
-            return;
+    async function selectBlenderExecutable(): Promise<string | undefined> {
+        const windows = process.platform === 'win32';
+        const allFiles = { [vscode.l10n.t('All files')]: ['*'] };
+        const selection = await vscode.window.showOpenDialog({
+            title: vscode.l10n.t('Select the Blender executable'),
+            canSelectMany: false,
+            openLabel: vscode.l10n.t('Select'),
+            filters: windows ? { [vscode.l10n.t('Executable files')]: ['exe'], ...allFiles } : allFiles
+        });
+        if (!selection?.length) {
+            void vscode.window.showWarningMessage(vscode.l10n.t('No Blender executable was selected.'));
+            return undefined;
         }
-        
-        const pathExecBlender = blenderPath(context);
-        if (!pathExecBlender) {
-            vscode.window.showErrorMessage(vscode.l10n.t('Select the Blender executable first.'));
-            return;
+        const file = selection[0].fsPath;
+        if (!isBlenderExecutable(file)) {
+            void vscode.window.showErrorMessage(windows
+                ? vscode.l10n.t('Select a valid blender.exe file.')
+                : vscode.l10n.t('Select an executable file whose name starts with blender.'));
+            return undefined;
         }
-        if (!isBlenderExecutable(pathExecBlender)) {
-            vscode.window.showErrorMessage(vscode.l10n.t('Choose a valid Blender executable in BlendPyBridge settings: {0}', pathExecBlender));
-            return;
-        }
-        let pathEnd;
-        let pathBegin;
-        const scriptServerSocket = path.join(context.extensionPath, 'scripts', 'socketBlenderBridge.py');
+        await saveBlenderPath(file);
+        return file;
+    }
 
-        console.log('%cBlender executable:', 'color: yellow');
-        // Получение последнего компонента пути и его покраска
-        pathEnd = path.basename(pathExecBlender);
-        pathBegin = pathExecBlender.slice(0, pathExecBlender.lastIndexOf(pathEnd));
-        console.log(`%c${pathBegin}%c${pathEnd}`, 'color: normal', 'color: orange');
-
-        console.log('%cСерверный скрипт:', 'color: yellow');
-        pathEnd = path.basename(scriptServerSocket);
-        pathBegin = scriptServerSocket.slice(0, scriptServerSocket.lastIndexOf(pathEnd));
-        console.log(`%c${pathBegin}%c${pathEnd}`, 'color: normal', 'color: orange');
-
-        console.log('\n------->->>-->>>->>>> %cSTART_BRIDGE%c <<<<-<<<--<<-<-------', 'color: #FF69B4', 'color: reset');
-
-
-        // [HKEY_LOCAL_MACHINE\Software\Microsoft\Command Processor\Autorun]
-        // New String -> Autorun -> @chcp 65001>nul
-        // Создание терминала и запуск Blender с Socket сервером
-        session = {
-            executable: pathExecBlender,
-            endpoint: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'blendpybridge-')), 'port'),
-            token: randomBytes(32).toString('hex')
-        };
-        try {
-            terminal = vscode.window.createTerminal({
-                name: terminalName, isTransient: true, shellPath: pathExecBlender,
-                shellArgs: ['--python', scriptServerSocket],
-                env: {
-                    BLENDPYBRIDGE_ENDPOINT: session.endpoint,
-                    BLENDPYBRIDGE_TOKEN: session.token,
-                    BLENDPYBRIDGE_L10N: JSON.stringify(vscode.l10n.bundle ?? {})
+    async function waitForBridge(launched: Session): Promise<Session | undefined> {
+        const deadline = performance.now() + 60_000;
+        while (session === launched && performance.now() < deadline) {
+            if (fs.existsSync(launched.endpoint)) {
+                const port = Number(fs.readFileSync(launched.endpoint, 'ascii'));
+                if (Number.isInteger(port) && port > 0 && port <= 65535) {
+                    launched.port = port;
+                    void vscode.window.showInformationMessage(vscode.l10n.t('Blender is running and BlendPyBridge is ready.'));
+                    return launched;
                 }
-            });
-        } catch (error) {
-            clearSession();
-            throw error;
+            }
+            await delay(100);
         }
+        const message = session === launched
+            ? vscode.l10n.t('BlendPyBridge did not become ready in Blender within 60 seconds.')
+            : vscode.l10n.t('Blender closed before BlendPyBridge was ready.');
+        void vscode.window.showErrorMessage(message);
+        return undefined;
+    }
 
-        // Отображение окна терминала, если он был скрыт и переключение на нужный
-        terminal.show();
-        refreshSettings();
-    });
+    async function startBlender(): Promise<Session | undefined> {
+        starting = true;
+        try {
+            if (!session) {
+                let executable = blenderPath(context);
+                if (!executable || !isBlenderExecutable(executable)) {
+                    if (executable) {
+                        void vscode.window.showWarningMessage(vscode.l10n.t('The saved Blender executable is unavailable · Path: {0}', executable));
+                    }
+                    executable = await selectBlenderExecutable() ?? '';
+                    if (!executable) { return undefined; }
+                }
 
-    context.subscriptions.push(disposableStart);
+                const launched: Session = {
+                    executable,
+                    endpoint: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'blendpybridge-')), 'port'),
+                    token: randomBytes(32).toString('hex')
+                };
+                session = launched;
+                try {
+                    terminal = vscode.window.createTerminal({
+                        name: 'BlendPyBridge', isTransient: true, shellPath: executable,
+                        shellArgs: ['--python', path.join(context.extensionPath, 'scripts', 'socketBlenderBridge.py')],
+                        env: {
+                            BLENDPYBRIDGE_ENDPOINT: launched.endpoint,
+                            BLENDPYBRIDGE_TOKEN: launched.token,
+                            BLENDPYBRIDGE_L10N: JSON.stringify(vscode.l10n.bundle ?? {})
+                        }
+                    });
+                } catch (error) {
+                    clearSession();
+                    throw error;
+                }
+                terminal.show();
+                refreshSettings();
+            }
+            return await waitForBridge(session);
+        } catch (error) {
+            void vscode.window.showErrorMessage(vscode.l10n.t('Could not start Blender or prepare the bridge: {0}', String(error)));
+            return undefined;
+        } finally {
+            starting = false;
+        }
+    }
 
+    function reportStarting(): boolean {
+        if (!starting) { return false; }
+        void vscode.window.showInformationMessage(vscode.l10n.t('Blender is starting. Waiting for BlendPyBridge.'));
+        return true;
+    }
 
-
+    context.subscriptions.push(vscode.commands.registerCommand('blendpybridge.startBlender', async () => {
+        if (reportStarting()) { return; }
+        if (session?.port !== undefined) {
+            void vscode.window.showInformationMessage(vscode.l10n.t('Blender is already running and BlendPyBridge is ready.'));
+            return;
+        }
+        await startBlender();
+    }));
 
     function registerTargetCommand(id: string, root: boolean, action: 'run' | 'stop') {
         context.subscriptions.push(vscode.commands.registerCommand('blendpybridge.' + id, async () => {
-            const currentSession = session;
-            if (!currentSession) {
-                vscode.window.showErrorMessage(vscode.l10n.t('Start Blender with the BlendPyBridge command first.'));
-                return;
-            }
+            if (reportStarting()) { return; }
+
             const file = await resolveTarget(vscode.window.activeTextEditor?.document.uri, root);
             if (!file) {
-                vscode.window.showErrorMessage(root
+                void vscode.window.showErrorMessage(root
                     ? vscode.l10n.t('Open a file from a workspace folder that contains __init__.py at its root.')
                     : vscode.l10n.t('Open a .py file saved on disk.'));
                 return;
             }
-            if (session === currentSession) { sendCommand(currentSession, action, file); }
+            if (reportStarting()) { return; }
+
+            let readySession = session;
+            if (readySession?.port === undefined) {
+                if (action === 'stop') {
+                    void vscode.window.showWarningMessage(vscode.l10n.t('No Blender session is ready to receive commands.'));
+                    return;
+                }
+                if (!readySession && !vscode.workspace.getConfiguration('blendpybridge').get<boolean>('startBlenderOnRun', true)) {
+                    void vscode.window.showErrorMessage(vscode.l10n.t('Start Blender with the BlendPyBridge command first.'));
+                    return;
+                }
+                readySession = await startBlender();
+            }
+            if (readySession && readySession === session) {
+                sendCommand(readySession, action, file);
+            }
         }));
     }
     registerTargetCommand('runEntirePackage', true, 'run');
@@ -182,28 +232,12 @@ export async function activate(context: vscode.ExtensionContext) {
     registerTargetCommand('stopEntirePackage', true, 'stop');
     registerTargetCommand('stopCurrScript', false, 'stop');
 
-    const disposablePathExecSel = vscode.commands.registerCommand('blendpybridge.pathExecSel', async () => {
-        const allFiles = { [vscode.l10n.t('All files')]: ['*'] };
-        const selection = await vscode.window.showOpenDialog({
-            canSelectMany: false,
-            openLabel: vscode.l10n.t('Select'),
-            filters: process.platform === 'win32'
-                ? { [vscode.l10n.t('Executable files')]: ['exe'], ...allFiles }
-                : { ...allFiles, [vscode.l10n.t('Executable files')]: ['sh'] }
-        });
-        if (!selection?.length) {
-            vscode.window.showWarningMessage(vscode.l10n.t('No Blender executable was selected.'));
-            return;
+    context.subscriptions.push(vscode.commands.registerCommand('blendpybridge.pathExecSel', async () => {
+        const file = await selectBlenderExecutable();
+        if (file) {
+            void vscode.window.showInformationMessage(vscode.l10n.t('Selected Blender executable: {0}', file));
         }
-        const file = selection[0].fsPath;
-        if (!isBlenderExecutable(file)) {
-            vscode.window.showErrorMessage(vscode.l10n.t('Select blender.exe on Windows or an executable whose name starts with blender on Unix.'));
-            return;
-        }
-        await saveBlenderPath(file);
-        vscode.window.showInformationMessage(vscode.l10n.t('Selected Blender executable: {0}', file));
-    });
-    context.subscriptions.push(disposablePathExecSel);
+    }));
 
     const disposablePathExecClean = vscode.commands.registerCommand('blendpybridge.pathExecClean', async () => {
         for (const key of ['blenderPaths', 'pathBlenderExe', 'pathExecBlender', 'pathExecPython']) {
@@ -237,7 +271,7 @@ export async function activate(context: vscode.ExtensionContext) {
         const rootPackage = await resolveTarget(uri, true);
         const none = vscode.l10n.t('none');
         vscode.window.showInformationMessage(
-            vscode.l10n.t('Workspace folder: {0}\nF8 target: {1}\nF9 target: {2}', folder?.uri.fsPath ?? none, rootPackage ?? none, currentFile ?? none),
+            vscode.l10n.t('Workspace folder: {0} · Root package: {1} · Active file target: {2}', folder?.uri.fsPath ?? none, rootPackage ?? none, currentFile ?? none),
             vscode.l10n.t('OK')
         );
     });
